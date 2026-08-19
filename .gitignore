@@ -1,0 +1,4 @@
+.env
+weather_data.db
+.venv/
+__pycache__/
