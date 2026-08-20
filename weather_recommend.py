@@ -1826,34 +1826,110 @@ app = FastAPI(
 # 首頁
 # ============================================================
 
-@app.get("/")
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
+
+app = FastAPI(title="Weather API System")
+
+
+@app.get(
+    "/",
+    response_class=HTMLResponse,
+    summary="API 首頁與入口導覽",
+    description="提供系統主要 Endpoints 的快速連結與說明"
+)
 async def hello():
+    return """
+    <html>
+        <head>
+            <title>Weather API</title>
+        </head>
 
-    return {
-        "message": "Welcome to the Weather API"
-    }
+        <body>
+            <h1>Weather API</h1>
 
+            <h2>API Endpoints</h2>
+
+            <h3>查詢縣市天氣</h3>
+            <p>
+                <a href="/get_weather_data/臺北市">
+                    /get_weather_data/{county}
+                </a>
+            </p>
+            <p>範例：/get_weather_data/臺北市</p>
+
+            <h3>查詢區域天氣</h3>
+            <p>
+                <a href="/get_weather_data/臺北市/信義區">
+                    /get_weather_data/{county}/{area}
+                </a>
+            </p>
+            <p>範例：/get_weather_data/臺北市/信義區</p>
+
+            <h3>查詢警特報</h3>
+            <p>
+                <a href="/get_warning_data">
+                    /get_warning_data
+                </a>
+            </p>
+
+            <h3>查詢地震</h3>
+            <p>
+                <a href="/get_earthquake_data">
+                    /get_earthquake_data
+                </a>
+            </p>
+
+            <h3>商品推薦</h3>
+            <p>
+                <a href="/recommend_product/臺北市/信義區">
+                    /recommend_product/{county}/{area}
+                </a>
+            </p>
+            <p>範例：/recommend_product/臺北市/信義區</p>
+
+            <h3>Swagger UI</h3>
+            <p>
+                <a href="/docs">/docs</a>
+            </p>
+
+        </body>
+    </html>
+    """
 
 # ============================================================
-# 天氣 API
+# 查詢天氣資料 API（同時支援「縣市」與「縣市/區域」）
 # ============================================================
-
+@app.get("/get_weather_data/{county}/{area}")
 @app.get("/get_weather_data/{county}")
 async def get_weather_data_endpoint(
-    county: str
+    county: str, 
+    area: str | None = None  # area 設為選填（預設為 None）
 ):
+    # 1. 驗證縣市名稱
+    validate_county(county)
 
+    # 2. 從 SQLite 撈出該縣市所有資料
     df = get_weather_data_from_database(county)
 
-    if df is None:
-
+    if df is None or df.empty:
         raise HTTPException(
             status_code=404,
             detail=f"資料庫找不到 {county} 的天氣資料。"
         )
 
-    return dataframe_to_records(df)
+    # 3. 如果使用者有傳入 area（例如：左營區），就進行篩選
+    if area:
+        df = df[df["location"] == area].copy()
 
+        if df.empty:
+            raise HTTPException(
+                status_code=404,
+                detail=f"在 {county} 中找不到「{area}」的天氣資料。"
+            )
+
+    # 4. 回傳結果
+    return dataframe_to_records(df)
 
 # ============================================================
 # 警特報 API
